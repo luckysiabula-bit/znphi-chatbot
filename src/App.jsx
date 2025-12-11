@@ -6,7 +6,53 @@ function App() {
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
-  const API_URL = 'https://briley-prevocalic-carlo.ngrok-free.dev'
+  // Use a single API base URL from env, fallback to localhost
+  const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000'
+
+  // Build a safe /chat URL from API_BASE (handles if API_BASE already includes /chat)
+  const buildChatUrl = () => {
+    const base = (API_BASE || '').trim()
+    if (!base) return '/chat'
+    // If API_BASE already ends with /chat (with optional trailing slash), use as-is
+    if (/\/chat\/?$/i.test(base)) return base.replace(/\/$/, '')
+    // Otherwise, append /chat (avoid double slashes)
+    return `${base.replace(/\/$/, '')}/chat`
+  }
+
+  // Make a request with a real timeout via AbortController
+  const callAPI = async (userMessage) => {
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 60000) // 60s timeout for model inference
+    const chatUrl = buildChatUrl()
+    try {
+      const response = await fetch(chatUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'ngrok-skip-browser-warning': 'true'
+        },
+        body: JSON.stringify({
+          message: userMessage  // FastAPI backend expects "message", not "question"
+        }),
+        signal: controller.signal
+      })
+      clearTimeout(timeoutId)
+
+      if (!response.ok) {
+        const err = new Error(`HTTP ${response.status}`)
+        err.status = response.status
+        err.urlTried = chatUrl
+        throw err
+      }
+
+      const data = await response.json()
+      return { data, apiUrl: API_BASE, urlTried: chatUrl }
+    } catch (error) {
+      clearTimeout(timeoutId)
+      error.urlTried = error.urlTried || chatUrl
+      throw error
+    }
+  }
 
   const handleSend = async () => {
     if (input.trim() && !isLoading) {
@@ -16,35 +62,23 @@ function App() {
       setIsLoading(true)
       
       try {
-        const response = await fetch(`${API_URL}/chat`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'ngrok-skip-browser-warning': 'true'
-          },
-          body: JSON.stringify({
-            question: userMessage,
-            context: "IDSR and Measles Detection Guidelines",
-            max_tokens: 256,
-            temperature: 0.7
-          })
-        })
-
-        if (!response.ok) {
-          throw new Error(`API error: ${response.status}`)
-        }
-
-        const data = await response.json()
+        const { data, apiUrl } = await callAPI(userMessage)
+        // FastAPI backend returns "response", not "answer"
+        const normalizedAnswer = data.response ?? data.answer ?? 'No answer returned.'
+        const sources = data.sources && data.sources.length > 0 
+          ? `\n\nSources: ${data.sources.join(', ')}` 
+          : ''
         setMessages(prev => [...prev, { 
-          text: data.answer, 
+          text: normalizedAnswer + sources, 
           sender: 'bot',
           timestamp: data.timestamp || new Date().toISOString(),
-          confidence: data.confidence || 'high'
+          confidence: data.confidence || 'high',
+          apiEndpoint: apiUrl
         }])
       } catch (error) {
-        console.error('Error:', error)
+        console.error('API call failed:', error)
         setMessages(prev => [...prev, { 
-          text: `Sorry, I encountered an error: ${error.message}. Make sure the backend server is running at ${API_URL}`,
+          text: `Sorry, I couldn't connect to the backend server.\n\nDetails: ${error.message || 'Unknown error'}\nTried URL: ${error.urlTried || 'N/A'}\n\nPlease check:\n• Is your ngrok tunnel active (VITE_API_BASE)?\n• Is your backend running and reachable?\n• Any network issues?`,
           sender: 'bot',
           isError: true
         }])
