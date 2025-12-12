@@ -7,7 +7,7 @@ function App() {
   const [isLoading, setIsLoading] = useState(false)
 
   // Use a single API base URL from env, fallback to localhost
-  const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000'
+  const API_BASE = import.meta.env.VITE_API_BASE
 
   // Build a safe /chat URL from API_BASE (handles if API_BASE already includes /chat)
   const buildChatUrl = () => {
@@ -22,7 +22,7 @@ function App() {
   // Make a request with a real timeout via AbortController
   const callAPI = async (userMessage) => {
     const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 60000) // 60s timeout for model inference
+    const timeoutId = setTimeout(() => controller.abort(), 10000) // 60s timeout for model inference
     const chatUrl = buildChatUrl()
     try {
       const response = await fetch(chatUrl, {
