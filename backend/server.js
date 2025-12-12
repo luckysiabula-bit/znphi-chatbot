@@ -6,8 +6,13 @@ const cors = require('cors');
 const app = express();
 const PORT = 8000;
 
-// Middleware
-app.use(cors());
+// Middleware - Enhanced CORS for ngrok
+app.use(cors({
+  origin: '*', // Allow all origins (you can restrict this to your frontend URL)
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'ngrok-skip-browser-warning'],
+  credentials: true
+}));
 app.use(express.json());
 
 // Mock responses based on your training data
@@ -82,30 +87,35 @@ app.get('/health', (req, res) => {
   });
 });
 
-// Chat endpoint
+// Chat endpoint - Accept both 'question' and 'message' for compatibility
 app.post('/chat', (req, res) => {
   try {
-    const { question, context, max_tokens, temperature } = req.body;
+    const { question, message, context, max_tokens, temperature } = req.body;
     
-    if (!question) {
+    // Accept either 'question' or 'message' field
+    const userQuestion = question || message;
+    
+    if (!userQuestion) {
       return res.status(400).json({
-        error: 'Question is required',
-        message: 'Please provide a question in the request body'
+        error: 'Question or message is required',
+        message: 'Please provide a question or message in the request body'
       });
     }
     
-    console.log(`[${new Date().toISOString()}] Question: ${question}`);
+    console.log(`[${new Date().toISOString()}] Question: ${userQuestion}`);
     
     // Get response based on question
-    const answer = findBestResponse(question);
+    const answer = findBestResponse(userQuestion);
     
-    // Send response
+    // Send response in both formats for compatibility
     res.json({
       answer: answer,
+      response: answer, // Also include 'response' field for FastAPI compatibility
       timestamp: new Date().toISOString(),
       confidence: 'high',
       model: 'ZNPHI-Measles-v1',
-      context: context || 'IDSR and Measles Detection Guidelines'
+      context: context || 'IDSR and Measles Detection Guidelines',
+      sources: []
     });
     
   } catch (error) {
