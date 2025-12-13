@@ -63,22 +63,26 @@ function App() {
       
       try {
         const { data, apiUrl } = await callAPI(userMessage)
-        // FastAPI backend returns "response", not "answer"
+        
+        // 1. Get the answer text
         const normalizedAnswer = data.response ?? data.answer ?? 'No answer returned.'
-        const sources = data.sources && data.sources.length > 0 
-          ? `\n\nSources: ${data.sources.join(', ')}` 
-          : ''
+        
+        // 2. Get the sources array (Don't turn it into a string here!)
+        const sourcesList = data.sources && data.sources.length > 0 ? data.sources : []
+
         setMessages(prev => [...prev, { 
-          text: normalizedAnswer + sources, 
+          text: normalizedAnswer, 
+          sources: sourcesList, // <--- Store the array directly
           sender: 'bot',
           timestamp: data.timestamp || new Date().toISOString(),
           confidence: data.confidence || 'high',
           apiEndpoint: apiUrl
         }])
       } catch (error) {
+        // ... (Error handling stays the same) ...
         console.error('API call failed:', error)
         setMessages(prev => [...prev, { 
-          text: `Sorry, I couldn't connect to the backend server.\n\nDetails: ${error.message || 'Unknown error'}\nTried URL: ${error.urlTried || 'N/A'}\n\nPlease check:\n• Is your ngrok tunnel active (VITE_API_BASE)?\n• Is your backend running and reachable?\n• Any network issues?`,
+          text: `Sorry, I couldn't connect to the backend server...`,
           sender: 'bot',
           isError: true
         }])
@@ -116,6 +120,18 @@ function App() {
           {messages.map((msg, index) => (
             <div key={index} className={`message ${msg.sender} ${msg.isError ? 'error' : ''}`}>
               {msg.text}
+
+              {/* Sources Section - Only renders if 'sources' was saved in state! */}
+    {msg.sources && msg.sources.length > 0 && (
+        <div className="sources-container">
+            <div className="sources-title">📚 Sources:</div>
+            <ol className="sources-list">
+                {msg.sources.map((source, idx) => (
+                    <li key={idx}>{source}</li>
+                ))}
+            </ol>
+        </div>
+    )}
               {msg.confidence && (
                 <span className="confidence">{msg.confidence} confidence</span>
               )}
